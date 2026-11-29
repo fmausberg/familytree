@@ -13,7 +13,7 @@ const globalForPrisma = globalThis as unknown as {
 // has no delegate for newly generated models and must not be reused.
 const cachedClient = globalForPrisma.prisma;
 export const prisma =
-    cachedClient?.authAttempt && cachedClient?.person && cachedClient?.familyTreeMembership ? cachedClient : new PrismaClient({ adapter });
+    cachedClient?.authAttempt && cachedClient?.person && cachedClient?.familyTree && !("familyTreeMembership" in cachedClient) ? cachedClient : new PrismaClient({ adapter });
 
 if (process.env.NODE_ENV !== "production") {
     globalForPrisma.prisma = prisma;

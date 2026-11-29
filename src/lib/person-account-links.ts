@@ -1,3 +1,6 @@
+import { requireUser } from "@/lib/session";
+import { prisma } from "@/lib/prisma";
+import { treeTransaction } from "@/lib/family-trees";
 import { withFamilyTree } from "@/lib/family-trees";
 
 export async function getMyPersonId(familyTreeId: string, userId: string) {
@@ -42,4 +45,37 @@ export async function clearMyPerson(familyTreeId: string) {
     where: { familyTreeId, userId: context.userId, status: "ACCEPTED" },
     data: { status: "REVOKED", revokedAt: new Date() },
   }));
+}
+
+// The recipient can resolve an identity assertion without opening its workspace.
+// Deliberately select no person, event or relationship data.
+export async function listPendingAccountLinks() {
+  const user = await requireUser();
+  return prisma.personAccountLink.findMany({
+    where: { userId: user.id, status: "PENDING" },
+    select: { id: true, createdAt: true, proposedBy: { select: { email: true } } },
+    orderBy: { createdAt: "asc" },
+  });
+}
+
+export async function resolveAccountLink(id: string, accept: boolean) {
+  const user = await requireUser();
+  if (typeof id !== "string" || !id || typeof accept !== "boolean") throw new Error("Ungültige Zuordnung.");
+  return treeTransaction(async tx => {
+    const link = await tx.personAccountLink.findFirst({
+      where: { id, userId: user.id, status: "PENDING" },
+      select: { id: true, familyTreeId: true },
+    });
+    if (!link) throw new Error("Die offene Zuordnung wurde nicht gefunden.");
+    if (accept) {
+      await tx.personAccountLink.updateMany({
+        where: { familyTreeId: link.familyTreeId, userId: user.id, status: "ACCEPTED", NOT: { id } },
+        data: { status: "REVOKED", revokedAt: new Date() },
+      });
+    }
+    await tx.personAccountLink.updateMany({
+      where: { id, userId: user.id, status: "PENDING" },
+      data: { status: accept ? "ACCEPTED" : "REJECTED", acceptedAt: accept ? new Date() : null, revokedAt: null },
+    });
+  });
 }

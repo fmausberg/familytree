@@ -16,8 +16,7 @@ model User {
 
   accounts      Account[]
   sessions      Session[]
-  familyTreeMemberships FamilyTreeMembership[]
-  ownedFamilyTrees      FamilyTree[] @relation("FamilyTreeOwner")
+  ownedFamilyTree       FamilyTree? @relation("FamilyTreeOwner")
   sentSharePackages     SharePackage[] @relation("ShareSender")
   receivedSharePackages SharePackage[] @relation("ShareRecipient")
   personAccountLinks    PersonAccountLink[] @relation("AccountLinkUser")
@@ -76,20 +75,12 @@ model AuthAttempt {
   @@index([expiresAt])
 }
 
-enum FamilyTreeRole {
-  OWNER
-  ADMIN
-  MEMBER
-}
-
 model FamilyTree {
   id        String   @id @default(cuid())
   name      String
-  // A required owner identifies exactly one owner. The application keeps the
-  // matching OWNER membership in sync in a serializable transaction.
-  ownerId   String
+  // Private workspace: exactly one owner, at most one workspace per user.
+  ownerId   String   @unique
   owner     User     @relation("FamilyTreeOwner", fields: [ownerId], references: [id], onDelete: Restrict)
-  memberships FamilyTreeMembership[]
   persons     Person[]
   events      Event[]
   participants EventParticipant[]
@@ -106,21 +97,6 @@ model FamilyTree {
   targetRecordOrigins RecordOrigin[] @relation("OriginTargetTree")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-
-  @@index([ownerId])
-}
-
-model FamilyTreeMembership {
-  familyTreeId String
-  userId       String
-  role         FamilyTreeRole @default(MEMBER)
-  familyTree   FamilyTree @relation(fields: [familyTreeId], references: [id], onDelete: Cascade)
-  user         User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-
-  @@id([familyTreeId, userId])
-  @@index([userId, createdAt])
 }
 
 // Stammbaum-Kerndaten
@@ -376,6 +352,10 @@ model RecordOrigin {
   targetRecordId        String
   sharePackageId        String?
   importedAt            DateTime      @default(now())
+  // Previous copy hop, e.g. father -> Felix -> friend. No access grant.
+  previousOriginId      String?
+  previousOrigin        RecordOrigin? @relation("OriginChain", fields: [previousOriginId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  subsequentOrigins     RecordOrigin[] @relation("OriginChain")
 
   sourceFamilyTree FamilyTree @relation("OriginSourceTree", fields: [sourceFamilyTreeId], references: [id], onDelete: Restrict)
   targetFamilyTree FamilyTree @relation("OriginTargetTree", fields: [targetFamilyTreeId], references: [id], onDelete: Cascade)
@@ -386,8 +366,10 @@ model RecordOrigin {
   @@unique([targetFamilyTreeId, targetRecordType, targetRecordId])
   @@index([sourceFamilyTreeId, sourceRecordType, sourceRecordId])
   @@index([sharePackageId])
+  @@index([previousOriginId])
 }
 
+// Identity assertion only; never authorizes workspace access.
 model PersonAccountLink {
   id            String         @id @default(cuid())
   familyTreeId  String
@@ -460,6 +442,6 @@ model ChangeProposal {
   // Annahme aktualisiert nur targetRecordId. Weitere Kopien benötigen
   // jeweils einen eigenen, ausdrücklich erstellten Vorschlag.
   @@index([recipientId, status, createdAt])
-  @@index([sourceFamilyTreeId, sourceRecordType, sourceRecordId])
-  @@index([targetFamilyTreeId, targetRecordType, targetRecordId])
+  @@index([sourceFamilyTreeId, recordType, sourceRecordId])
+  @@index([targetFamilyTreeId, recordType, targetRecordId])
 }

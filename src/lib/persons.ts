@@ -4,7 +4,7 @@ import type { Gender } from "@prisma/client";
 const select = { id: true, givenNames: true, surname: true, birthName: true, gender: true } as const;
 export type PersonData = { givenNames: string | null; surname: string | null; birthName: string | null; gender: Gender | null };
 
-// All three roles have the same data permissions. Membership is checked in the
+// Ownership is checked in the
 // same transaction as each query; IDs are always scoped to this family tree.
 export async function listPersons(familyTreeId: string) {
   return withFamilyTree(familyTreeId, tx => tx.person.findMany({ where: { familyTreeId }, select }));

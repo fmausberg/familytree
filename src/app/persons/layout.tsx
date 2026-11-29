@@ -16,7 +16,7 @@ async function ProtectedPersonsLayout({ children }: { children: React.ReactNode 
     <aside className="management-sidebar">
       <span className="brand"><span className="brand-icon" aria-hidden="true">✳</span> familytree</span>
       <p className="sidebar-tree-name">{familyTree.name}</p>
-      <nav aria-label="Hauptnavigation"><Link href="/persons" className="nav-item"><span aria-hidden="true">♧</span>Personen</Link><Link href="/persons/relationships" className="nav-item"><span aria-hidden="true">↔</span>Beziehungen</Link></nav>
+      <nav aria-label="Hauptnavigation"><Link href="/persons" className="nav-item"><span aria-hidden="true">♧</span>Personen</Link><Link href="/persons/relationships" className="nav-item"><span aria-hidden="true">↔</span>Beziehungen</Link><Link href="/account-links" className="nav-item">Kontoverkn?pfungen</Link></nav>
       <div className="sidebar-account"><span>{user.email}</span><form action={logout}><button type="submit" className="button sidebar-logout">Abmelden</button></form></div>
     </aside>
     <main className="management-main">{children}</main>
