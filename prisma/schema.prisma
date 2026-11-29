@@ -18,6 +18,13 @@ model User {
   sessions      Session[]
   familyTreeMemberships FamilyTreeMembership[]
   ownedFamilyTrees      FamilyTree[] @relation("FamilyTreeOwner")
+  sentSharePackages     SharePackage[] @relation("ShareSender")
+  receivedSharePackages SharePackage[] @relation("ShareRecipient")
+  personAccountLinks    PersonAccountLink[] @relation("AccountLinkUser")
+  proposedAccountLinks  PersonAccountLink[] @relation("AccountLinkProposer")
+  proposedIdentityMatches PersonIdentityMatch[] @relation("IdentityMatchProposer")
+  sentChangeProposals   ChangeProposal[] @relation("ChangeProposalSender")
+  receivedChangeProposals ChangeProposal[] @relation("ChangeProposalRecipient")
 
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -88,6 +95,15 @@ model FamilyTree {
   participants EventParticipant[]
   parentChildLinks ParentChild[]
   unions      Union[]
+  sourceSharePackages SharePackage[] @relation("ShareSourceTree")
+  targetSharePackages SharePackage[] @relation("ShareTargetTree")
+  accountLinks PersonAccountLink[]
+  identityMatchesAsLeft PersonIdentityMatch[] @relation("IdentityLeftTree")
+  identityMatchesAsRight PersonIdentityMatch[] @relation("IdentityRightTree")
+  sourceChangeProposals ChangeProposal[] @relation("ChangeSourceTree")
+  targetChangeProposals ChangeProposal[] @relation("ChangeTargetTree")
+  sourceRecordOrigins RecordOrigin[] @relation("OriginSourceTree")
+  targetRecordOrigins RecordOrigin[] @relation("OriginTargetTree")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -122,6 +138,9 @@ model Person {
   childLinks  ParentChild[]       @relation("Parent")
   unionsA     Union[]             @relation("UnionPersonA")
   unionsB     Union[]             @relation("UnionPersonB")
+  accountLinks PersonAccountLink[]
+  identityMatchesAsLeft PersonIdentityMatch[] @relation("IdentityLeftPerson")
+  identityMatchesAsRight PersonIdentityMatch[] @relation("IdentityRightPerson")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -257,3 +276,190 @@ enum UnionEndReason {
 // Flexible Datumsangaben werden unter PostgreSQL als JSON gespeichert:
 // { year?, month?, day?, isApprox?, beforeYear?, afterYear? }.
 // Ein fehlendes isApprox entspricht false. Nur bekannte Werte ausfüllen.
+
+
+// Kontrollierte Freigaben, Kopien, Identitätsabgleich und Änderungsvorschläge.
+// Freigabepakete enthalten eine Momentaufnahme; Änderungen werden nie automatisch
+// über weitere Empfänger oder Stammbäume verteilt.
+enum SharePackageStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  REVOKED
+}
+
+enum ShareItemType {
+  PERSON
+  EVENT
+  PARENT_CHILD
+  UNION
+}
+
+enum PersonLinkStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  REVOKED
+}
+
+enum IdentityMatchStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  REVOKED
+}
+
+enum ChangeProposalStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum ChangeRecordType {
+  PERSON
+  EVENT
+  PARENT_CHILD
+  UNION
+}
+
+model SharePackage {
+  id                  String             @id @default(cuid())
+  senderId            String
+  recipientId         String
+  sourceFamilyTreeId  String
+  targetFamilyTreeId  String?
+  status              SharePackageStatus @default(DRAFT)
+  message             String?            @db.Text
+  createdAt           DateTime           @default(now())
+  sentAt              DateTime?
+  resolvedAt          DateTime?
+
+  sender User @relation("ShareSender", fields: [senderId], references: [id], onDelete: Restrict)
+  recipient User @relation("ShareRecipient", fields: [recipientId], references: [id], onDelete: Restrict)
+  sourceFamilyTree FamilyTree @relation("ShareSourceTree", fields: [sourceFamilyTreeId], references: [id], onDelete: Restrict)
+  targetFamilyTree FamilyTree? @relation("ShareTargetTree", fields: [targetFamilyTreeId], references: [id], onDelete: SetNull)
+
+  items SharePackageItem[]
+  importedRecords RecordOrigin[]
+
+  @@index([senderId, createdAt])
+  @@index([recipientId, status, createdAt])
+  @@index([sourceFamilyTreeId])
+  @@index([targetFamilyTreeId])
+}
+
+model SharePackageItem {
+  id             String        @id @default(cuid())
+  sharePackageId String
+  itemType       ShareItemType
+  sourceRecordId String
+  // Snapshot der konkret freigegebenen Daten zum Versandzeitpunkt.
+  // Bei Beziehungen stehen die IDs der beteiligten Personen im Payload.
+  snapshot       Json
+  createdAt      DateTime      @default(now())
+
+  sharePackage SharePackage @relation(fields: [sharePackageId], references: [id], onDelete: Cascade)
+
+  @@unique([sharePackageId, itemType, sourceRecordId])
+  @@index([itemType, sourceRecordId])
+}
+
+model RecordOrigin {
+  id                    String        @id @default(cuid())
+  sourceFamilyTreeId    String
+  sourceRecordType      ShareItemType
+  sourceRecordId        String
+  targetFamilyTreeId    String
+  targetRecordType      ShareItemType
+  targetRecordId        String
+  sharePackageId        String?
+  importedAt            DateTime      @default(now())
+
+  sourceFamilyTree FamilyTree @relation("OriginSourceTree", fields: [sourceFamilyTreeId], references: [id], onDelete: Restrict)
+  targetFamilyTree FamilyTree @relation("OriginTargetTree", fields: [targetFamilyTreeId], references: [id], onDelete: Cascade)
+  sharePackage SharePackage? @relation(fields: [sharePackageId], references: [id], onDelete: SetNull)
+
+  // Eine importierte Kopie kann nur eine unmittelbare Quelle haben.
+  // In einem Dreieck hat jede Kopie ihren eigenen Herkunftspfad.
+  @@unique([targetFamilyTreeId, targetRecordType, targetRecordId])
+  @@index([sourceFamilyTreeId, sourceRecordType, sourceRecordId])
+  @@index([sharePackageId])
+}
+
+model PersonAccountLink {
+  id            String         @id @default(cuid())
+  familyTreeId  String
+  personId      String
+  userId        String
+  proposedById  String
+  status        PersonLinkStatus @default(PENDING)
+  createdAt     DateTime       @default(now())
+  acceptedAt    DateTime?
+  revokedAt     DateTime?
+
+  familyTree FamilyTree @relation(fields: [familyTreeId], references: [id], onDelete: Cascade)
+  person Person @relation(fields: [familyTreeId, personId], references: [familyTreeId, id], onDelete: Cascade, onUpdate: NoAction)
+  user User @relation("AccountLinkUser", fields: [userId], references: [id], onDelete: Cascade)
+  proposedBy User @relation("AccountLinkProposer", fields: [proposedById], references: [id], onDelete: Restrict)
+
+  // Ein Konto kann dieselbe Person in mehreren Stammbäumen vertreten,
+  // aber nicht mehrfach im selben Stammbaum verknüpft werden.
+  @@unique([familyTreeId, personId, userId])
+  @@index([userId, status])
+  @@index([familyTreeId, personId, status])
+}
+
+model PersonIdentityMatch {
+  id                 String             @id @default(cuid())
+  leftFamilyTreeId   String
+  leftPersonId       String
+  rightFamilyTreeId  String
+  rightPersonId      String
+  proposedById       String
+  status             IdentityMatchStatus @default(PENDING)
+  createdAt          DateTime           @default(now())
+  resolvedAt         DateTime?
+
+  leftFamilyTree FamilyTree @relation("IdentityLeftTree", fields: [leftFamilyTreeId], references: [id], onDelete: Cascade)
+  rightFamilyTree FamilyTree @relation("IdentityRightTree", fields: [rightFamilyTreeId], references: [id], onDelete: Cascade)
+  leftPerson Person @relation("IdentityLeftPerson", fields: [leftFamilyTreeId, leftPersonId], references: [familyTreeId, id], onDelete: Cascade, onUpdate: NoAction)
+  rightPerson Person @relation("IdentityRightPerson", fields: [rightFamilyTreeId, rightPersonId], references: [familyTreeId, id], onDelete: Cascade, onUpdate: NoAction)
+  proposedBy User @relation("IdentityMatchProposer", fields: [proposedById], references: [id], onDelete: Restrict)
+
+  // Das sind zwei getrennte Datensätze, keine destruktive Zusammenführung.
+  @@unique([leftFamilyTreeId, leftPersonId, rightFamilyTreeId, rightPersonId])
+  @@index([leftPersonId, leftFamilyTreeId, status])
+  @@index([rightPersonId, rightFamilyTreeId, status])
+}
+
+model ChangeProposal {
+  id                 String               @id @default(cuid())
+  senderId           String
+  recipientId        String
+  sourceFamilyTreeId String
+  targetFamilyTreeId String
+  recordType         ChangeRecordType
+  sourceRecordId     String
+  targetRecordId     String
+  fieldKey           String
+  // JSON unterstützt neben einfachen Feldern auch strukturierte Datumswerte.
+  previousValue      Json?
+  proposedValue      Json
+  status             ChangeProposalStatus @default(PENDING)
+  message            String?              @db.Text
+  createdAt          DateTime             @default(now())
+  resolvedAt         DateTime?
+
+  sender User @relation("ChangeProposalSender", fields: [senderId], references: [id], onDelete: Restrict)
+  recipient User @relation("ChangeProposalRecipient", fields: [recipientId], references: [id], onDelete: Restrict)
+  sourceFamilyTree FamilyTree @relation("ChangeSourceTree", fields: [sourceFamilyTreeId], references: [id], onDelete: Restrict)
+  targetFamilyTree FamilyTree @relation("ChangeTargetTree", fields: [targetFamilyTreeId], references: [id], onDelete: Restrict)
+
+  // Annahme aktualisiert nur targetRecordId. Weitere Kopien benötigen
+  // jeweils einen eigenen, ausdrücklich erstellten Vorschlag.
+  @@index([recipientId, status, createdAt])
+  @@index([sourceFamilyTreeId, sourceRecordType, sourceRecordId])
+  @@index([targetFamilyTreeId, targetRecordType, targetRecordId])
+}
