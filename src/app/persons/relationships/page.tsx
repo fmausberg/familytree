@@ -19,7 +19,7 @@ const unionLabels: Record<UnionType, string> = {
   PARTNERSHIP: "Partnerschaft",
   OTHER: "Andere Verbindung",
 };
-const endLabels: Record<UnionEndReason, string> = {
+const endReasonOptions: Record<UnionEndReason, string> = {
   DIVORCE: "geschieden",
   ANNULMENT: "annulliert",
   DEATH: "durch Todesfall beendet",
@@ -60,6 +60,7 @@ export default async function RelationshipsPage({ searchParams }: { searchParams
             <div className="person-field"><label htmlFor="personAId">Person 1</label><select id="personAId" name="personAId" required defaultValue=""><option value="" disabled>Person auswählen</option>{persons.map(person => <option key={person.id} value={person.id}>{personName(person)}</option>)}</select></div>
             <div className="person-field"><label htmlFor="personBId">Person 2</label><select id="personBId" name="personBId" required defaultValue=""><option value="" disabled>Person auswählen</option>{persons.map(person => <option key={person.id} value={person.id}>{personName(person)}</option>)}</select></div>
             <div className="person-field"><label htmlFor="type">Art der Verbindung</label><select id="type" name="type" defaultValue="MARRIAGE">{Object.entries(unionLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
+            <div className="person-field"><label htmlFor="endReason">Ende (optional)</label><select id="endReason" name="endReason" defaultValue=""><option value="">Besteht aktuell</option>{Object.entries(endReasonOptions).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
           </fieldset>
           <div className="person-form-actions"><button type="submit" className="button primary">Partnerschaft hinzufügen</button></div>
         </form>
@@ -73,7 +74,7 @@ export default async function RelationshipsPage({ searchParams }: { searchParams
 
     <section className="persons-table-card">
       <div className="table-caption">Partnerschaften · {unions.length}</div>
-      {unions.length === 0 ? <p style={{ padding: "8px 24px 20px", color: "#738075" }}>Noch keine Partnerschaften eingetragen.</p> : <div className="table-scroll"><table className="persons-table"><thead><tr><th>Person 1</th><th>Person 2</th><th>Art</th><th>Ende</th><th>Aktion</th></tr></thead><tbody>{unions.map(union => <tr key={union.id}><td>{personName(union.personA)}</td><td>{personName(union.personB)}</td><td>{unionLabels[union.type]}</td><td>{union.endReason ? endLabels[union.endReason] : "Aktuell"}</td><td><form action={removeUnion.bind(null, familyTreeId, union.id)}><input type="hidden" name="confirm" value="yes" /><button className="button secondary" style={{ padding: "7px 10px", fontSize: 12 }} type="submit">Entfernen</button></form></td></tr>)}</tbody></table></div>}
+      {unions.length === 0 ? <p style={{ padding: "8px 24px 20px", color: "#738075" }}>Noch keine Partnerschaften eingetragen.</p> : <div className="table-scroll"><table className="persons-table"><thead><tr><th>Person 1</th><th>Person 2</th><th>Art</th><th>Ende</th><th>Aktion</th></tr></thead><tbody>{unions.map(union => <tr key={union.id}><td>{personName(union.personA)}</td><td>{personName(union.personB)}</td><td>{unionLabels[union.type]}</td><td>{union.endReason ? endReasonOptions[union.endReason] : "Aktuell"}</td><td><form action={removeUnion.bind(null, familyTreeId, union.id)}><input type="hidden" name="confirm" value="yes" /><button className="button secondary" style={{ padding: "7px 10px", fontSize: 12 }} type="submit">Entfernen</button></form></td></tr>)}</tbody></table></div>}
     </section>
   </>;
 }

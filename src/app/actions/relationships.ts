@@ -1,6 +1,6 @@
 "use server";
 
-import { ParentChildKind, UnionType } from "@prisma/client";
+import { ParentChildKind, UnionEndReason, UnionType } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
@@ -35,14 +35,16 @@ export async function addUnion(familyTreeId: string, formData: FormData) {
   const personAId = formData.get("personAId");
   const personBId = formData.get("personBId");
   const type = formData.get("type");
+  const endReason = formData.get("endReason");
   if (
     typeof personAId !== "string" || !personAId ||
     typeof personBId !== "string" || !personBId ||
-    typeof type !== "string" || !Object.values(UnionType).includes(type as UnionType)
+    typeof type !== "string" || !Object.values(UnionType).includes(type as UnionType) ||
+    (endReason !== "" && (typeof endReason !== "string" || !Object.values(UnionEndReason).includes(endReason as UnionEndReason)))
   ) redirect(`${relationshipPath}?error=union`);
 
   try {
-    await createUnion(familyTreeId, personAId, personBId, type as UnionType);
+    await createUnion(familyTreeId, personAId, personBId, type as UnionType, endReason ? endReason as UnionEndReason : null);
   } catch {
     redirect(`${relationshipPath}?error=union`);
   }
